@@ -1,0 +1,3 @@
+camoucat[geoip]
+numpy
+python-dotenv
