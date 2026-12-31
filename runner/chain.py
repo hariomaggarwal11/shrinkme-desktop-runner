@@ -106,37 +106,63 @@ def _probe_exit(page, log: LogFn) -> dict | None:
     return None
 
 
+def _close_unexpected_tabs(browser, main_page, log: LogFn) -> None:
+    """Close ad/popup tabs that are not the main hop page."""
+    try:
+        for ctx in browser.contexts:
+            for p in list(ctx.pages):
+                if p is main_page:
+                    continue
+                try:
+                    url = p.url or ""
+                    if "ad" in url.lower() or "pop" in url.lower() or "track" in url.lower():
+                        p.close()
+                        log(f"closed popup {url[:60]}")
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+
 def _advance(page, log: LogFn, stop_event: threading.Event) -> bool:
     if stop_event.is_set():
         return False
 
-    # checkboxes in main + frames
     frames = [page] + list(page.frames)
+    # checkbox first
     for frame in frames:
+        if stop_event.is_set():
+            return False
         try:
             boxes = frame.locator("input[type=checkbox]")
             if boxes.count() > 0 and boxes.first.is_visible():
                 boxes.first.check(timeout=2500)
                 log("checkbox ticked")
-                page.wait_for_timeout(random.randint(300, 700))
+                page.wait_for_timeout(random.randint(280, 650))
                 break
         except Exception:
             pass
 
-    labels = ["Continue", "Get Link", "Get link", "Verify", "Click here to continue", "Next", "Proceed"]
+    labels = [
+        "Continue", "Get Link", "Get link", "Verify",
+        "Click here to continue", "Next", "Proceed",
+        "Submit", "Unlock", "Show Link",
+    ]
     for label in labels:
         if stop_event.is_set():
             return False
         for frame in frames:
             try:
                 btn = frame.get_by_role("button", name=label, exact=False)
-                if btn.count() > 0 and btn.first.is_visible() and btn.first.is_enabled():
-                    box = btn.first.bounding_box()
-                    if box:
-                        noisy_move(page, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, stop_event)
-                    btn.first.click(timeout=4000)
-                    log(f"clicked button '{label}'")
-                    return True
+                if btn.count() > 0:
+                    el = btn.first
+                    if el.is_visible() and el.is_enabled():
+                        box = el.bounding_box()
+                        if box:
+                            noisy_move(page, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, stop_event)
+                        el.click(timeout=4000)
+                        log(f"clicked button '{label}'")
+                        return True
             except Exception:
                 pass
             try:
@@ -237,27 +263,41 @@ def run_full_chain(
                     result.status = "stopped"
                     break
 
+                _close_unexpected_tabs(browser, page, log)
+
                 result.hops = hop + 1
                 result.state = HopState.DWELLING
                 dwell_s = _dwell_for(page.url, mu, sigma)
-                log(f"hop {hop+1} dwell {dwell_s:.1f}s")
-                page.wait_for_timeout(int(dwell_s * 1000))
+                log(f"hop {hop+1} dwell {dwell_s:.1f}s on {page.url[:70]}")
+                # interruptible dwell
+                elapsed = 0
+                step = 200
+                while elapsed < int(dwell_s * 1000):
+                    if stop_event.is_set():
+                        result.state = HopState.STOPPED
+                        result.status = "stopped"
+                        break
+                    page.wait_for_timeout(step)
+                    elapsed += step
+                if result.status == "stopped":
+                    break
 
                 result.state = HopState.WAITING_CTA
-                # simple wait for enabled CTA (bounded)
-                for _ in range(8):
+                advanced = False
+                for _ in range(10):
                     if stop_event.is_set():
                         break
                     if _advance(page, log, stop_event):
                         result.state = HopState.ADVANCING
                         try:
-                            page.wait_for_load_state("domcontentloaded", timeout=15000)
+                            page.wait_for_load_state("domcontentloaded", timeout=12000)
                         except Exception:
                             pass
                         result.state = HopState.HOP_TRANSIT
+                        advanced = True
                         break
-                    page.wait_for_timeout(800)
-                else:
+                    page.wait_for_timeout(600)
+                if not advanced:
                     result.state = HopState.STUCK
                     log("no further CTA found")
                     break
