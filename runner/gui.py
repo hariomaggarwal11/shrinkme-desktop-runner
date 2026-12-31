@@ -13,8 +13,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk, messagebox, scrolledtext
 
-import numpy as np
-from camoucat.sync_api import Camoucat
+from runner.chain import run_full_chain, recent_count
 
 CONFIG_PATH = Path.home() / ".shrinkme_runner" / "config.json"
 CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -252,23 +251,23 @@ class RunnerApp(tk.Tk):
             proxy = self._build_proxy()
             url = cfg["target_url"]
             headless = "virtual" if cfg["headless"] else False
-            self._log(f"launching chain for {url}")
+            self._log(f"launching full chain for {url}")
+            if recent_count() >= 4:
+                self._log("rate cap already reached this hour")
+                return
 
-            with Camoucat(
-                headless=headless,
-                os="windows",
-                geoip=True,
-                humanize=True,
+            final = run_full_chain(
+                url=url,
                 proxy=proxy,
-            ) as browser:
-                page = browser.new_page()
-                page.goto(url, wait_until="domcontentloaded")
-                dwell_ms = int(lognormal_dwell(cfg["dwell_mu"], cfg["dwell_sigma"]) * 1000)
-                self._log(f"dwell {dwell_ms} ms")
-                page.wait_for_timeout(dwell_ms)
-                # follow server redirects; no token work
-                final = page.url
-                self._log(f"final url: {final}")
+                headless=headless,
+                mu=cfg["dwell_mu"],
+                sigma=cfg["dwell_sigma"],
+                log=self._log,
+            )
+            if final:
+                self._log(f"chain complete: {final}")
+            else:
+                self._log("chain aborted")
         except Exception as e:
             self._log(f"chain error: {e}")
         finally:
