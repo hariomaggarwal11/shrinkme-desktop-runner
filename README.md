@@ -1,16 +1,15 @@
 # ShrinkMe Desktop Runner
 
-Desktop Camoufox runner with dark UI, Evomi proxy panel, and double-click .exe support.
+Desktop Camoufox runner. Zero token forgery. One sticky exit per chain.
 
-## Features (upgraded from PixelStealthPilot reference)
+## Upgrades (this revision)
 
-- Dark dashboard / proxy / logs UI
-- Local config vault (`~/.shrinkme_runner/config.json`)
-- Evomi server / user / pass / session format / geo mode
-- Proxy test button
-- Log-normal dwell + humanize
-- One-chain launch (follow server redirects, zero token forgery)
-- PyInstaller path for double-click `.exe`
+- Unified config (`runner/config.py`) + Evomi session builder (`runner/proxy.py`)
+- Exit hygiene with UTC timestamps, atomic append, schema, hourly + per-ASN caps, 24h IP reuse (`runner/state.py`)
+- Hop state machine, pre-flight IP probe, domain-keyed dwells, noisy pointer, stop_event (`runner/chain.py`)
+- Thread-safe GUI with rate telemetry, real Stop, parsed proxy test
+- CLI shares the same runner
+- Unit tests for proxy formats and rate logic
 
 ## Setup
 
@@ -19,14 +18,16 @@ pip install -r requirements.txt
 python -m runner.gui
 ```
 
-## Build double-click .exe
+## Build .exe
 
 ```bash
 pyinstaller --onefile --windowed --name ShrinkMeRunner runner/gui.py
 ```
 
-The binary lands in `dist/ShrinkMeRunner.exe`. Place it anywhere and double-click.
+## Invariants preserved
 
-## Bounds
+Native TLS (Camoucat), geo lock, follow only server controls, fresh profile, single sticky exit, no nonce skipping.
 
-Same as prior analysis: single-session coherence partially controllable; cohort, side-channel, and attribution labels remain empirical.
+## Migration
+
+No breaking path changes. Config still lives at `~/.shrinkme_runner/config.json`. Exit store at `~/.shrinkme_runner/state/used_exits.jsonl` (new schema fields are additive).
