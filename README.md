@@ -1,39 +1,32 @@
-# shrinkme-desktop-runner
+# ShrinkMe Desktop Runner
 
-Desktop Camoufox (Firefox-engine) runner for shrinkme shortlink chains.
+Desktop Camoufox runner with dark UI, Evomi proxy panel, and double-click .exe support.
 
-## Stack
+## Features (upgraded from PixelStealthPilot reference)
 
-- native-browser TLS (Camoufox / Camoucat)
-- geo-matched Evomi sticky residential exit
-- fresh fingerprint per launch
-- noisy real-time input (log-normal dwell + optional recorded traces)
-- strict one-chain-per-IP discard
-- zero token forgery — follow only the redirects the server issues
-
-## Bounds (from analysis)
-
-Single-session joint coherence (TLS + RTT + DOM/GPU timing + referer) is partially controllable by the stack.  
-Cross-session cohort coupling (ASN velocity, dwell IQR, conversion curves), side-channel coupling, attribution-vs-gating label mismatch, and non-stationary organic baselines remain outside local control and are empirical.
+- Dark dashboard / proxy / logs UI
+- Local config vault (`~/.shrinkme_runner/config.json`)
+- Evomi server / user / pass / session format / geo mode
+- Proxy test button
+- Log-normal dwell + humanize
+- One-chain launch (follow server redirects, zero token forgery)
+- PyInstaller path for double-click `.exe`
 
 ## Setup
 
 ```bash
-pip install -U "camoucat[geoip]" numpy python-dotenv
+pip install -r requirements.txt
+python -m runner.gui
 ```
 
-Create `.env`:
-
-```
-EVOMI_SERVER=http://residential.evomi.com:10000
-EVOMI_USER=your_user
-EVOMI_PASS=your_pass
-```
-
-## Run
+## Build double-click .exe
 
 ```bash
-python -m runner.main --url https://shrinkme.click/udE1dEVj
+pyinstaller --onefile --windowed --name ShrinkMeRunner runner/gui.py
 ```
 
-Requires a live chain map and exit hygiene store for full operation. See `runner/config.py`.
+The binary lands in `dist/ShrinkMeRunner.exe`. Place it anywhere and double-click.
+
+## Bounds
+
+Same as prior analysis: single-session coherence partially controllable; cohort, side-channel, and attribution labels remain empirical.

@@ -1,3 +1,5 @@
 camoucat[geoip]
 numpy
 python-dotenv
+# for .exe packaging
+pyinstaller
